@@ -1,4 +1,7 @@
+using MongoDB.Driver;
+using XpertBackend.Infrastructure.Mongo;
 using XpertBackend.Infrastructure.TheCatApi;
+using XpertBackend.Models.Users;
 using XpertBackend.Services.Implementations;
 using XpertBackend.Services.Interfaces;
 
@@ -16,6 +19,17 @@ builder.Services.AddHttpClient<ITheCatApiClient, TheCatApiClient>();
 // Registrar servicios de dominio (CatsService, ImagesService, UsersService, etc.)
 builder.Services.AddScoped<ICatsService, CatsService>();
 builder.Services.AddScoped<IImagesService, ImagesService>();
+
+// MongoDB: cliente y repositorio de usuarios
+builder.Services.AddSingleton<IMongoClient>(sp =>
+{
+    var config = sp.GetRequiredService<IConfiguration>();
+    var connectionString = config["Mongo:ConnectionString"];
+    return new MongoClient(connectionString);
+});
+
+builder.Services.AddScoped<IUserRepository, UserRepository>();
+builder.Services.AddScoped<IUsersService, UsersService>();
 
 var app = builder.Build();
 
@@ -66,6 +80,25 @@ app.MapGet("/imagesbybreedid", async (string breed_id, IImagesService imagesServ
         return Results.Ok(images);
     })
     .WithName("GetImagesByBreedId")
+    .WithOpenApi();
+
+// Endpoints de usuarios
+// POST /login
+app.MapPost("/login", async (LoginRequest request, IUsersService usersService) =>
+    {
+        var result = await usersService.LoginAsync(request);
+        return result is not null ? Results.Ok(result) : Results.Unauthorized();
+    })
+    .WithName("Login")
+    .WithOpenApi();
+
+// POST /register
+app.MapPost("/register", async (RegisterRequest request, IUsersService usersService) =>
+    {
+        var result = await usersService.RegisterAsync(request);
+        return result is not null ? Results.Ok(result) : Results.BadRequest("No se pudo registrar el usuario");
+    })
+    .WithName("Register")
     .WithOpenApi();
 
 app.Run();

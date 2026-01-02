@@ -1,0 +1,6 @@
+@XpertBackend_HostAddress = http://localhost:5195
+
+GET {{XpertBackend_HostAddress}}/weatherforecast/
+Accept: application/json
+
+###

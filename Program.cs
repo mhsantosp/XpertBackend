@@ -1,9 +1,21 @@
+using XpertBackend.Infrastructure.TheCatApi;
+using XpertBackend.Services.Implementations;
+using XpertBackend.Services.Interfaces;
+
 var builder = WebApplication.CreateBuilder(args);
 
 // Add services to the container.
 // Learn more about configuring Swagger/OpenAPI at https://aka.ms/aspnetcore/swashbuckle
 builder.Services.AddEndpointsApiExplorer();
 builder.Services.AddSwaggerGen();
+
+// HttpClient para TheCatApi
+builder.Services.AddHttpClient();
+builder.Services.AddHttpClient<ITheCatApiClient, TheCatApiClient>();
+
+// Registrar servicios de dominio (CatsService, ImagesService, UsersService, etc.)
+builder.Services.AddScoped<ICatsService, CatsService>();
+builder.Services.AddScoped<IImagesService, ImagesService>();
 
 var app = builder.Build();
 
@@ -16,29 +28,44 @@ if (app.Environment.IsDevelopment())
 
 app.UseHttpsRedirection();
 
-var summaries = new[]
-{
-    "Freezing", "Bracing", "Chilly", "Cool", "Mild", "Warm", "Balmy", "Hot", "Sweltering", "Scorching"
-};
+// Endpoints de gatos (razas)
+var breedsGroup = app.MapGroup("/breeds");
 
-app.MapGet("/weatherforecast", () =>
-{
-    var forecast =  Enumerable.Range(1, 5).Select(index =>
-        new WeatherForecast
-        (
-            DateOnly.FromDateTime(DateTime.Now.AddDays(index)),
-            Random.Shared.Next(-20, 55),
-            summaries[Random.Shared.Next(summaries.Length)]
-        ))
-        .ToArray();
-    return forecast;
-})
-.WithName("GetWeatherForecast")
-.WithOpenApi();
+// GET /breeds - lista de razas
+breedsGroup.MapGet("/", async (ICatsService catsService) =>
+    {
+        var breeds = await catsService.GetBreedsAsync();
+        return Results.Ok(breeds);
+    })
+    .WithName("GetBreeds")
+    .WithOpenApi();
+
+// GET /breeds/{breedId} - una raza específica
+breedsGroup.MapGet("/{breedId}", async (string breedId, ICatsService catsService) =>
+    {
+        var breed = await catsService.GetBreedByIdAsync(breedId);
+        return breed is not null ? Results.Ok(breed) : Results.NotFound();
+    })
+    .WithName("GetBreedById")
+    .WithOpenApi();
+
+// GET /breeds/search?q=... - búsqueda de razas
+breedsGroup.MapGet("/search", async (string q, ICatsService catsService) =>
+    {
+        var breeds = await catsService.SearchBreedsAsync(q);
+        return Results.Ok(breeds);
+    })
+    .WithName("SearchBreeds")
+    .WithOpenApi();
+
+// Endpoint de imágenes por raza
+// GET /imagesbybreedid?breed_id=abys
+app.MapGet("/imagesbybreedid", async (string breed_id, IImagesService imagesService) =>
+    {
+        var images = await imagesService.GetImagesByBreedIdAsync(breed_id);
+        return Results.Ok(images);
+    })
+    .WithName("GetImagesByBreedId")
+    .WithOpenApi();
 
 app.Run();
-
-record WeatherForecast(DateOnly Date, int TemperatureC, string? Summary)
-{
-    public int TemperatureF => 32 + (int)(TemperatureC / 0.5556);
-}
